@@ -9,7 +9,13 @@ fn required(args: &[String], index: usize, name: &str) -> String {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let password = env::var("UFACE_DEVICE_PASSWORD").expect("Please set UFACE_DEVICE_PASSWORD");
+    let password = match env::var("UFACE_DEVICE_PASSWORD") {
+        Ok(value) if !value.is_empty() => value,
+        _ => {
+            eprintln!("Please set the UFACE_DEVICE_PASSWORD environment variable to your device password and run device-tool again.");
+            process::exit(2);
+        }
+    };
     let result = match args.get(1).map(String::as_str) {
         Some("upgrade") => firmware_search_lib::cli_upgrade_device(
             required(&args, 2, "device_ip"),

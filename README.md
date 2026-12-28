@@ -2,6 +2,15 @@
 
 基于 Tauri + React + TypeScript 开发的跨平台桌面应用，用于搜索固件、管理局域网设备及执行设备升级。
 
+## Windows 免安装版运行条件
+
+- **系统** Windows 10 或 11（x64）。从 [GitHub Releases](https://github.com/jinyuanbaoa/firmware-device-manager/releases/latest) 下载带版本号的 `firmware-device-manager-v<版本号>.exe`，双击运行。
+- **界面运行时** 需要 Microsoft Edge WebView2 Runtime。在 Windows 设置的应用列表中搜索该名称。缺少时，从[微软官网下载](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/) Evergreen 独立安装程序（x64），安装后重新打开软件。
+- **设备连接** 搜索和管理设备时，请连接设备所在的局域网，选择对应网卡，并允许软件通过防火墙访问该网络。
+- **密码** 在设备面板底部分别填写设备密码和 SSH 密码（root）。SSH 升级和日志下载的 SSH 备用连接使用后者。
+
+直接运行 EXE 无需安装 Node.js、pnpm 或 Rust。若窗口打开后白屏，请先检查 WebView2 Runtime 是否已安装并更新。问题仍然存在时，请在 [Issues](https://github.com/jinyuanbaoa/firmware-device-manager/issues) 提供 EXE 文件名、Windows 和 WebView2 Runtime 版本及截图。
+
 ## 功能特性
 
 - 🔍 快速搜索版本号和项目名称
@@ -27,11 +36,14 @@
 
 英文界面下，后端中文错误会附上英文对照，原始错误仍完整保留，方便发给设备厂商排查。
 
-## 开发环境要求
+## 开发环境要求（仅源码开发和构建）
 
-- Node.js 18+
-- pnpm
-- Rust 1.70+
+以下为已验证的构建环境。
+
+- Node.js 24.14.0
+- pnpm 11.25.0
+- Rust 1.98.1（Windows MSVC）
+- Windows 下还需安装 Visual Studio Build Tools 的“使用 C++ 的桌面开发”工作负载和 WebView2 Runtime。
 
 ## 安装依赖
 

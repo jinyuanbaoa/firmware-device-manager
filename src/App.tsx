@@ -243,6 +243,7 @@ function App() {
   const [isRefreshingAdapters, setIsRefreshingAdapters] = useState(false);
   const [selectedAdapterIp, setSelectedAdapterIp] = useState("");
   const [selectedDeviceKey, setSelectedDeviceKey] = useState("");
+  const [sshPort, setSshPort] = useState("");
   const [sshPassword, setSshPassword] = useState("");
   const [devicePassword, setDevicePassword] = useState("1");
   const [discoveryProtocol, setDiscoveryProtocol] = useState<DiscoveryProtocol>("broadcast");
@@ -943,7 +944,7 @@ function App() {
     const { ip } = targets[0];
     setIsDeviceOperating(true);
     try {
-      await invoke("test_ssh", { ip, password: sshPassword });
+      await invoke("test_ssh", { ip, password: sshPassword, port: sshPort });
       showToast(tx(`SSH login successful: ${ip}`, `SSH 登录成功：${ip}`));
     } catch (error) {
       showToast(String(error), { tone: "error" });
@@ -1006,7 +1007,7 @@ function App() {
       try {
         if (action === "logs") {
           const result = await invoke<LogDownloadResult>("download_device_logs", { request: {
-            ip: device.ip, devsn: device.devsn, password, sshPassword, destination: logDestination, includeRecords,
+            ip: device.ip, devsn: device.devsn, password, sshPassword, sshPort, destination: logDestination, includeRecords,
           }});
           setDeviceResults((current) => ({ ...current, [key]: tx(`${result.method}: downloaded ${result.filesDownloaded} file(s) · ${result.savedPath}`, `${result.method} 已下载 ${result.filesDownloaded} 个文件 · ${result.savedPath}`) }));
         } else {
@@ -1066,6 +1067,7 @@ function App() {
           package_type: "system", force_upgrade: false,
           method: upgradeMethod,
           ssh_password: sshPassword,
+          ssh_port: sshPort,
         }});
         setDeviceResults((current) => ({ ...current, [key]: "" }));
       } catch (error) {
@@ -1148,6 +1150,7 @@ function App() {
           force_upgrade: false,
           method: upgradeMethod,
           ssh_password: sshPassword,
+          ssh_port: sshPort,
         },
       });
       showToast(tx(`Upgrade command sent · ${formatFileSize(result.bytes_sent, language)}`, `升级命令已发送，共 ${formatFileSize(result.bytes_sent, language)}`));
@@ -1428,7 +1431,11 @@ function App() {
             </table>
             {visibleDevices.length === 0 && <div className="deviceTableEmpty">{devices.length ? tx("No devices match the current filters", "没有符合当前筛选条件的设备") : tx("Select an adapter, then search for LAN devices", "选择网卡后搜索局域网设备")}</div>}
           </div>
-          <div className="deviceConsoleFooter"><input className="input" type="password" value={sshPassword} placeholder={tx("SSH password (root)", "SSH 密码（root）")} aria-label="SSH password" onChange={(e) => setSshPassword(e.currentTarget.value)} />
+          <div className="deviceConsoleFooter">
+            <input className="input sshPort" inputMode="numeric" value={sshPort}
+              placeholder={tx("SSH port (22)", "SSH 端口（22）")} aria-label={tx("SSH port", "SSH 端口")}
+              onChange={(e) => setSshPort(e.currentTarget.value)} />
+            <input className="input" type="password" value={sshPassword} placeholder={tx("SSH password (root)", "SSH 密码（root）")} aria-label="SSH password" onChange={(e) => setSshPassword(e.currentTarget.value)} />
             <button className="btn btnSecondary btnCompact" disabled={isDeviceOperating} onClick={testSsh}>
               {tx("Test SSH connection", "测试 SSH 连接")}
             </button>

@@ -4,10 +4,9 @@
 
 ## Windows 下载与运行条件
 
-Windows 10 / 11（x64）用户可从 [最新发布页](https://github.com/jinyuanbaoa/firmware-device-manager/releases/latest) 选择以下版本。
+Windows 10 / 11（x64）用户可从 [最新发布页](https://github.com/jinyuanbaoa/firmware-device-manager/releases/latest) 下载免安装版。后续 GitHub Release 仅提供 EXE。
 
 - **免安装版** 已有 WebView2 Runtime 时，下载带版本号的 EXE，双击运行。
-- **含 WebView2 离线版** 下载文件名含 `with-WebView2-x64` 的 ZIP，完整解压后双击 `Start.cmd`。缺少运行时时，脚本会使用包内的微软安装程序安装，再启动软件。
 - **界面运行时** 需要 Microsoft Edge WebView2 Runtime。在 Windows 设置的应用列表中搜索该名称。缺少时，从[微软官网下载](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/) Evergreen 独立安装程序（x64），安装后重新打开软件。
 - **设备连接** 搜索和管理设备时，请连接设备所在的局域网，选择对应网卡，并允许软件通过防火墙访问该网络。
 - **密码** 在设备面板底部分别填写设备密码和 SSH 密码（root）。SSH 升级和日志下载的 SSH 备用连接使用后者。填写或修改后，下一次操作立即生效，无需重启。
@@ -16,9 +15,9 @@ Windows 10 / 11（x64）用户可从 [最新发布页](https://github.com/jinyua
 
 ## SSH 连接测试与启动诊断
 
-选择一台设备，在设备面板底部填写 SSH 密码（root），点击 **测试 SSH 连接**。测试只检查登录，不执行升级。修改密码后可立即重试。
+选择一台设备，在设备面板底部填写 SSH 密码（root）和端口，点击 **测试 SSH 连接**。端口留空默认 22，适用于 SSH 测试、升级和日志下载的 SSH 备用连接。测试只检查登录，不执行升级。修改密码后可立即重试。
 
-Windows 启动日志位于 `%LOCALAPPDATA%\FirmwareDeviceManager\startup.log`。在资源管理器地址栏粘贴该路径即可查看。离线包也提供 `Export-Diagnostics.cmd`，双击可在解压目录生成 `startup-diagnostics.txt`。日志记录应用、Windows 和 WebView2 版本及启动事件，不记录密码。白屏时请附上日志和截图。
+Windows 启动日志位于 `%LOCALAPPDATA%\FirmwareDeviceManager\startup.log`。在资源管理器地址栏粘贴该路径即可查看。v1.0.0 离线包也提供 `Export-Diagnostics.cmd`，双击可在解压目录生成 `startup-diagnostics.txt`。日志记录应用、Windows 和 WebView2 版本及启动事件，不记录密码。白屏时请附上日志和截图。
 
 ## 功能特性
 

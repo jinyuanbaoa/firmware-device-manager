@@ -81,6 +81,8 @@ struct UpgradeRequest {
     #[serde(default)]
     ssh_password: Option<String>,
     #[serde(default)]
+    ssh_port: String,
+    #[serde(default)]
     package_type: Option<String>,
     #[serde(default)]
     force_upgrade: bool,
@@ -118,6 +120,8 @@ struct LogDownloadRequest {
     #[serde(default)]
     ssh_password: Option<String>,
     #[serde(default)]
+    ssh_port: String,
+    #[serde(default)]
     destination: String,
     // Older UI builds sent `include_records`; accept both spellings so an out-of-sync
     // frontend can never break the IPC call before the command body runs.
@@ -140,6 +144,7 @@ fn resolve_log_download_request(
         devsn: devsn.unwrap_or_default(),
         password: password.unwrap_or_default(),
         ssh_password: None,
+        ssh_port: String::new(),
         destination: destination.unwrap_or_default(),
         include_records: include_records.unwrap_or(false),
     })
@@ -748,23 +753,33 @@ where
     ))
 }
 
-fn connect_ssh(ip: &str, password: Option<&str>) -> Result<Session, String> {
+fn ssh_port(value: &str) -> Result<u16, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(22);
+    }
+    value.parse::<u16>().ok().filter(|port| *port != 0)
+        .ok_or_else(|| "SSH port must be between 1 and 65535.".to_string())
+}
+
+fn connect_ssh(ip: &str, password: Option<&str>, port: &str) -> Result<Session, String> {
+    let port = ssh_port(port)?;
     let password = password.map(str::to_owned).or_else(|| std::env::var("DEVICE_SSH_PASSWORD").ok()).filter(|value| !value.is_empty())
         .ok_or("Please enter the SSH password in the device panel.")?;
     let tcp = TcpStream::connect_timeout(
-        &format!("{ip}:22").parse().map_err(|_| "设备 SSH 地址无效")?,
+        &format!("{ip}:{port}").parse().map_err(|_| "设备 SSH 地址无效")?,
         Duration::from_secs(8),
     ).map_err(|e| match e.kind() {
-        std::io::ErrorKind::TimedOut => format!("SSH connection timed out ({ip}:22)"),
-        std::io::ErrorKind::ConnectionRefused => format!("SSH connection refused ({ip}:22). Check whether SSH is enabled."),
-        _ => format!("无法连接 SSH {SSH_USER}@{ip}:22: {e}"),
+        std::io::ErrorKind::TimedOut => format!("SSH connection timed out ({ip}:{port})"),
+        std::io::ErrorKind::ConnectionRefused => format!("SSH connection refused ({ip}:{port}). Check whether SSH is enabled."),
+        _ => format!("无法连接 SSH {SSH_USER}@{ip}:{port}: {e}"),
     })?;
     tcp.set_read_timeout(Some(Duration::from_secs(30))).map_err(|e| format!("设置 SSH 读取超时失败 ({ip}): {e}"))?;
     tcp.set_write_timeout(Some(Duration::from_secs(30))).map_err(|e| format!("设置 SSH 写入超时失败 ({ip}): {e}"))?;
     let mut session = Session::new().map_err(|e| format!("创建 SSH 会话失败 ({ip}): {e}"))?;
     session.set_tcp_stream(tcp);
     session.set_timeout(30_000);
-    session.handshake().map_err(|e| format!("SSH 握手失败 ({ip}:22): {e}"))?;
+    session.handshake().map_err(|e| format!("SSH 握手失败 ({ip}:{port}): {e}"))?;
     session.userauth_password(SSH_USER, &password)
         .map_err(|e| format!("SSH 认证失败 ({SSH_USER}@{ip}，请检查密码): {e}"))?;
     if !session.authenticated() {
@@ -791,7 +806,7 @@ where
         let file_name = path.file_name().and_then(|value| value.to_str())
             .ok_or_else(|| format!("无法识别升级包文件名: {}", path.display()))?;
         let remote_path = format!("{SSH_UPGRADE_DIR}/{file_name}");
-        let session = connect_ssh(&request.device_ip, request.ssh_password.as_deref())?;
+        let session = connect_ssh(&request.device_ip, request.ssh_password.as_deref(), &request.ssh_port)?;
         let sftp = session.sftp().map_err(|e| format!("启动 SFTP 失败 ({device_ip}): {e}"))?;
         if sftp.stat(Path::new(SSH_UPGRADE_DIR)).is_err() {
             sftp.mkdir(Path::new(SSH_UPGRADE_DIR), 0o755)
@@ -910,8 +925,8 @@ fn download_sftp_tree(
     Ok(())
 }
 
-fn download_logs_over_ssh(ip: &str, password: Option<&str>, root: &Path, stats: &mut DownloadStats) -> Result<(), String> {
-    let session = connect_ssh(ip, password)?;
+fn download_logs_over_ssh(ip: &str, password: Option<&str>, port: &str, root: &Path, stats: &mut DownloadStats) -> Result<(), String> {
+    let session = connect_ssh(ip, password, port)?;
     let sftp = session.sftp().map_err(|e| format!("启动 SFTP 失败: {e}"))?;
     download_sftp_tree(&sftp, Path::new("/data/logger"), &root.join("logger"), stats)
 }
@@ -948,7 +963,7 @@ fn download_device_logs_blocking(request: LogDownloadRequest) -> Result<LogDownl
             "FTP".to_string()
         } else {
             stats = DownloadStats::default();
-            download_logs_over_ssh(&request.ip, request.ssh_password.as_deref(), &root, &mut stats)
+            download_logs_over_ssh(&request.ip, request.ssh_password.as_deref(), &request.ssh_port, &root, &mut stats)
                 .map_err(|ssh_error| format!("FTP 获取失败: {}; SSH 备用获取也失败: {ssh_error}", ftp_result.unwrap_err()))?;
             "SSH/SFTP".to_string()
         };
@@ -983,6 +998,7 @@ pub fn cli_upgrade_device(
         file_path,
         password,
         ssh_password: None,
+        ssh_port: String::new(),
         package_type: Some("system".into()),
         force_upgrade: false,
         method: "protocol".into(),
@@ -1001,6 +1017,7 @@ pub fn cli_download_logs(
         devsn,
         password,
         ssh_password: None,
+        ssh_port: String::new(),
         destination,
         include_records: false,
     })?;
@@ -1166,9 +1183,9 @@ fn startup_event(event: String) {
 }
 
 #[tauri::command]
-async fn test_ssh(ip: String, password: String) -> Result<(), String> {
+async fn test_ssh(ip: String, password: String, port: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        connect_ssh(&ip, Some(&password)).map(|_| ())
+        connect_ssh(&ip, Some(&password), port.as_deref().unwrap_or_default()).map(|_| ())
     }).await.map_err(|_| "SSH test unavailable".to_string())?
 }
 
@@ -1205,8 +1222,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ssh_port_defaults_and_validates() {
+        assert_eq!(ssh_port(" ").unwrap(), 22);
+        assert_eq!(ssh_port("2222").unwrap(), 2222);
+        for invalid in ["0", "65536", "abc", "-1"] {
+            assert!(ssh_port(invalid).is_err());
+        }
+    }
+
+    #[test]
     fn ssh_rejects_empty_password_before_connecting() {
-        let error = connect_ssh("invalid", Some("")).err().unwrap();
+        let error = connect_ssh("invalid", Some(""), "").err().unwrap();
         assert!(error.contains("SSH password"));
     }
 

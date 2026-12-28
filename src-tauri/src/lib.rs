@@ -749,20 +749,24 @@ where
 }
 
 fn connect_ssh(ip: &str, password: Option<&str>) -> Result<Session, String> {
+    let password = password.map(str::to_owned).or_else(|| std::env::var("DEVICE_SSH_PASSWORD").ok()).filter(|value| !value.is_empty())
+        .ok_or("Please enter the SSH password in the device panel.")?;
     let tcp = TcpStream::connect_timeout(
         &format!("{ip}:22").parse().map_err(|_| "设备 SSH 地址无效")?,
         Duration::from_secs(8),
-    ).map_err(|e| format!("无法连接 SSH {SSH_USER}@{ip}:22: {e}"))?;
+    ).map_err(|e| match e.kind() {
+        std::io::ErrorKind::TimedOut => format!("SSH connection timed out ({ip}:22)"),
+        std::io::ErrorKind::ConnectionRefused => format!("SSH connection refused ({ip}:22). Check whether SSH is enabled."),
+        _ => format!("无法连接 SSH {SSH_USER}@{ip}:22: {e}"),
+    })?;
     tcp.set_read_timeout(Some(Duration::from_secs(30))).map_err(|e| format!("设置 SSH 读取超时失败 ({ip}): {e}"))?;
     tcp.set_write_timeout(Some(Duration::from_secs(30))).map_err(|e| format!("设置 SSH 写入超时失败 ({ip}): {e}"))?;
     let mut session = Session::new().map_err(|e| format!("创建 SSH 会话失败 ({ip}): {e}"))?;
     session.set_tcp_stream(tcp);
     session.set_timeout(30_000);
     session.handshake().map_err(|e| format!("SSH 握手失败 ({ip}:22): {e}"))?;
-    let password = password.map(str::to_owned).or_else(|| std::env::var("DEVICE_SSH_PASSWORD").ok()).filter(|value| !value.is_empty())
-        .ok_or("Please enter the SSH password in the device panel.")?;
     session.userauth_password(SSH_USER, &password)
-        .map_err(|e| format!("SSH 登录失败 ({SSH_USER}@{ip}，请确认固件是否开启 SSH): {e}"))?;
+        .map_err(|e| format!("SSH 认证失败 ({SSH_USER}@{ip}，请检查密码): {e}"))?;
     if !session.authenticated() {
         return Err(format!("SSH 身份验证失败 ({SSH_USER}@{ip})"));
     }
@@ -1135,20 +1139,76 @@ async fn download_device_logs(
         .await.map_err(|e| format!("日志下载任务执行异常: {e}"))?
 }
 
+fn startup_log(event: &str) {
+    use std::io::Write;
+    let Some(base) = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")) else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(base).join("FirmwareDeviceManager");
+    if std::fs::create_dir_all(&folder).is_err() { return; }
+    let path = folder.join("startup.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
+        let _ = std::fs::rename(&path, folder.join("startup.previous.log"));
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        let _ = writeln!(file, "{} pid={} v{} {event}", time.as_secs(), std::process::id(), env!("CARGO_PKG_VERSION"));
+    }
+}
+
+#[tauri::command]
+fn startup_event(event: String) {
+    match event.as_str() {
+        "frontend_started" | "frontend_ready" | "render_error" | "script_error" |
+        "promise_error" | "startup_timeout" => startup_log(&event),
+        _ => {}
+    }
+}
+
+#[tauri::command]
+async fn test_ssh(ip: String, password: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        connect_ssh(&ip, Some(&password)).map(|_| ())
+    }).await.map_err(|_| "SSH test unavailable".to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    startup_log("starting");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let version = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "ver"]).creation_flags(0x08000000).output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .unwrap_or_default();
+        let runtime = wry::webview_version().unwrap_or_else(|_| "unavailable".into());
+        startup_log(&format!("{version} WebView2={runtime}"));
+    }
     tauri::Builder::default()
+        .on_page_load(|_, payload| {
+            startup_log(&format!("page_{:?}", payload.event()));
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![list_network_adapters, discover_devices, upgrade_device, device_action, download_device_logs])
+        .invoke_handler(tauri::generate_handler![startup_event, test_ssh, list_network_adapters, discover_devices, upgrade_device, device_action, download_device_logs])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|error| {
+            startup_log("runtime_error");
+            panic!("error while running tauri application: {error}");
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssh_rejects_empty_password_before_connecting() {
+        let error = connect_ssh("invalid", Some("")).err().unwrap();
+        assert!(error.contains("SSH password"));
+    }
 
     #[test]
     fn protocol_frame_round_trips() {

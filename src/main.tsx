@@ -1,6 +1,21 @@
 import React, { Component, type ErrorInfo, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { invoke } from "@tauri-apps/api/core";
+
+function reportStartup(event: string) {
+  void invoke("startup_event", { event }).catch(() => {});
+}
+
+reportStartup("frontend_started");
+
+function StartupReady() {
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => reportStartup("frontend_ready"));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return null;
+}
 
 type AppErrorBoundaryState = { error: Error | null };
 
@@ -12,6 +27,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, AppErrorBounda
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    reportStartup("render_error");
     console.error("Application render failed", error, info.componentStack);
   }
 
@@ -36,6 +52,7 @@ ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <App />
+      <StartupReady />
     </AppErrorBoundary>
   </React.StrictMode>,
 );

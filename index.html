@@ -36,6 +36,9 @@
         const startup = document.querySelector(".startupShell");
         if (!startup) return;
 
+        const report = event => window.__TAURI_INTERNALS__?.invoke("startup_event", { event }).catch(() => {});
+        window.addEventListener("error", () => report("script_error"));
+        window.addEventListener("unhandledrejection", () => report("promise_error"));
         const showStartupError = () => {
           if (!startup.isConnected) return;
           startup.className = "startupError";
@@ -44,7 +47,10 @@
         };
 
         window.addEventListener("error", showStartupError, { once: true });
-        window.setTimeout(showStartupError, 10000);
+        window.setTimeout(() => {
+          if (startup.isConnected) report("startup_timeout");
+          showStartupError();
+        }, 10000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

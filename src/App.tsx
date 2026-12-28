@@ -930,6 +930,28 @@ function App() {
     return devices.filter((device) => selectedDeviceKeys.has(makeDeviceKey(device)));
   }
 
+  async function testSsh() {
+    const targets = selectedDevices();
+    if (targets.length !== 1) {
+      showToast(tx("Select one device to test", "请选择一台设备进行测试"));
+      return;
+    }
+    if (!sshPassword) {
+      showToast(tx("Enter the SSH password", "请输入 SSH 密码"));
+      return;
+    }
+    const { ip } = targets[0];
+    setIsDeviceOperating(true);
+    try {
+      await invoke("test_ssh", { ip, password: sshPassword });
+      showToast(tx(`SSH login successful: ${ip}`, `SSH 登录成功：${ip}`));
+    } catch (error) {
+      showToast(String(error), { tone: "error" });
+    } finally {
+      setIsDeviceOperating(false);
+    }
+  }
+
   async function runDeviceAction(action: "activate" | "password" | "reboot" | "reset" | "network" | "logs", targets = selectedDevices()) {
     if (targets.length === 0) { showToast(tx("Select at least one device", "请先选择要操作的设备")); return; }
     let password = "", oldPassword = "", newPassword = "", resetAll = false, dhcp = false;
@@ -1406,7 +1428,11 @@ function App() {
             </table>
             {visibleDevices.length === 0 && <div className="deviceTableEmpty">{devices.length ? tx("No devices match the current filters", "没有符合当前筛选条件的设备") : tx("Select an adapter, then search for LAN devices", "选择网卡后搜索局域网设备")}</div>}
           </div>
-          <div className="deviceConsoleFooter"><input className="input" type="password" value={sshPassword} placeholder={tx("SSH password (root)", "SSH 密码（root）")} aria-label="SSH password" onChange={(e) => setSshPassword(e.currentTarget.value)} /><input className="input" type="password" value={devicePassword} placeholder={tx("Device password (optional)", "常用设备密码（可选）")} onChange={(e) => setDevicePassword(e.currentTarget.value)} /></div>
+          <div className="deviceConsoleFooter"><input className="input" type="password" value={sshPassword} placeholder={tx("SSH password (root)", "SSH 密码（root）")} aria-label="SSH password" onChange={(e) => setSshPassword(e.currentTarget.value)} />
+            <button className="btn btnSecondary btnCompact" disabled={isDeviceOperating} onClick={testSsh}>
+              {tx("Test SSH connection", "测试 SSH 连接")}
+            </button>
+            <input className="input" type="password" value={devicePassword} placeholder={tx("Device password (optional)", "常用设备密码（可选）")} onChange={(e) => setDevicePassword(e.currentTarget.value)} /></div>
         </section>
 
         {formattedResults.length > 0 && (

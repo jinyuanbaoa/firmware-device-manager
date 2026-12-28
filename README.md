@@ -14,6 +14,12 @@ Windows 10 / 11（x64）用户可从 [最新发布页](https://github.com/jinyua
 
 直接运行 EXE 无需安装 Node.js、pnpm 或 Rust。若窗口打开后白屏，请先检查 WebView2 Runtime 是否已安装并更新。问题仍然存在时，请在 [Issues](https://github.com/jinyuanbaoa/firmware-device-manager/issues) 提供 EXE 文件名、Windows 和 WebView2 Runtime 版本及截图。
 
+## SSH 连接测试与启动诊断
+
+选择一台设备，在设备面板底部填写 SSH 密码（root），点击 **测试 SSH 连接**。测试只检查登录，不执行升级。修改密码后可立即重试。
+
+Windows 启动日志位于 `%LOCALAPPDATA%\FirmwareDeviceManager\startup.log`。在资源管理器地址栏粘贴该路径即可查看。离线包也提供 `Export-Diagnostics.cmd`，双击可在解压目录生成 `startup-diagnostics.txt`。日志记录应用、Windows 和 WebView2 版本及启动事件，不记录密码。白屏时请附上日志和截图。
+
 ## 功能特性
 
 - 🔍 快速搜索版本号和项目名称

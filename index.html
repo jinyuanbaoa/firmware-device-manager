@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/app-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>固件与设备管理</title>
+    <script>
+      try {
+        const theme = localStorage.getItem("firmware-search-theme");
+        if (theme === "eye" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+    <style>
+      html, body, #root { min-height: 100%; }
+      body { margin: 0; background: var(--page-bg, #f9fafb); font-family: "Segoe UI", Arial, sans-serif; color: var(--text, #1f2937); }
+      .startupShell, .startupError { min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 32px; text-align: center; box-sizing: border-box; }
+      .startupShell p, .startupError p { margin: 0; color: var(--text-muted, #6b7280); }
+      .startupMark { width: 30px; height: 30px; margin: 0 auto; border: 3px solid var(--info-bg, #dbeafe); border-top-color: var(--accent, #2563eb); border-radius: 50%; animation: startup-spin .8s linear infinite; }
+      .startupError h1 { margin: 0; font-size: 20px; }
+      .startupError pre { max-width: 680px; margin: 4px auto; padding: 10px 12px; overflow: auto; border: 1px solid var(--error-border, #fecaca); border-radius: 6px; background: var(--error-bg, #fef2f2); color: var(--error-text, #991b1b); text-align: left; white-space: pre-wrap; }
+      .startupError button { width: fit-content; margin: 4px auto 0; padding: 8px 18px; border: 0; border-radius: 6px; background: var(--accent, #2563eb); color: var(--on-accent, white); cursor: pointer; }
+      @keyframes startup-spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+
+  <body>
+    <div id="root">
+      <main class="startupShell" aria-live="polite">
+        <div class="startupMark" aria-hidden="true"></div>
+        <p>正在加载固件与设备管理...</p>
+      </main>
+    </div>
+    <script>
+      (() => {
+        const startup = document.querySelector(".startupShell");
+        if (!startup) return;
+
+        const showStartupError = () => {
+          if (!startup.isConnected) return;
+          startup.className = "startupError";
+          startup.innerHTML = "<h1>页面加载失败</h1><p>应用资源未能正常加载，请重新加载。</p><button type=\"button\">重新加载</button>";
+          startup.querySelector("button")?.addEventListener("click", () => window.location.reload());
+        };
+
+        window.addEventListener("error", showStartupError, { once: true });
+        window.setTimeout(showStartupError, 10000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

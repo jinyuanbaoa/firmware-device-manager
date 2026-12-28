@@ -79,6 +79,8 @@ struct UpgradeRequest {
     #[serde(default)]
     password: String,
     #[serde(default)]
+    ssh_password: Option<String>,
+    #[serde(default)]
     package_type: Option<String>,
     #[serde(default)]
     force_upgrade: bool,
@@ -114,6 +116,8 @@ struct LogDownloadRequest {
     #[serde(default)]
     password: String,
     #[serde(default)]
+    ssh_password: Option<String>,
+    #[serde(default)]
     destination: String,
     // Older UI builds sent `include_records`; accept both spellings so an out-of-sync
     // frontend can never break the IPC call before the command body runs.
@@ -135,6 +139,7 @@ fn resolve_log_download_request(
         ip: ip.unwrap_or_default(),
         devsn: devsn.unwrap_or_default(),
         password: password.unwrap_or_default(),
+        ssh_password: None,
         destination: destination.unwrap_or_default(),
         include_records: include_records.unwrap_or(false),
     })
@@ -743,7 +748,7 @@ where
     ))
 }
 
-fn connect_ssh(ip: &str) -> Result<Session, String> {
+fn connect_ssh(ip: &str, password: Option<&str>) -> Result<Session, String> {
     let tcp = TcpStream::connect_timeout(
         &format!("{ip}:22").parse().map_err(|_| "设备 SSH 地址无效")?,
         Duration::from_secs(8),
@@ -754,8 +759,8 @@ fn connect_ssh(ip: &str) -> Result<Session, String> {
     session.set_tcp_stream(tcp);
     session.set_timeout(30_000);
     session.handshake().map_err(|e| format!("SSH 握手失败 ({ip}:22): {e}"))?;
-    let password = std::env::var("DEVICE_SSH_PASSWORD")
-        .map_err(|_| "Please set DEVICE_SSH_PASSWORD")?;
+    let password = password.map(str::to_owned).or_else(|| std::env::var("DEVICE_SSH_PASSWORD").ok()).filter(|value| !value.is_empty())
+        .ok_or("Please enter the SSH password in the device panel.")?;
     session.userauth_password(SSH_USER, &password)
         .map_err(|e| format!("SSH 登录失败 ({SSH_USER}@{ip}，请确认固件是否开启 SSH): {e}"))?;
     if !session.authenticated() {
@@ -782,7 +787,7 @@ where
         let file_name = path.file_name().and_then(|value| value.to_str())
             .ok_or_else(|| format!("无法识别升级包文件名: {}", path.display()))?;
         let remote_path = format!("{SSH_UPGRADE_DIR}/{file_name}");
-        let session = connect_ssh(&request.device_ip)?;
+        let session = connect_ssh(&request.device_ip, request.ssh_password.as_deref())?;
         let sftp = session.sftp().map_err(|e| format!("启动 SFTP 失败 ({device_ip}): {e}"))?;
         if sftp.stat(Path::new(SSH_UPGRADE_DIR)).is_err() {
             sftp.mkdir(Path::new(SSH_UPGRADE_DIR), 0o755)
@@ -901,8 +906,8 @@ fn download_sftp_tree(
     Ok(())
 }
 
-fn download_logs_over_ssh(ip: &str, root: &Path, stats: &mut DownloadStats) -> Result<(), String> {
-    let session = connect_ssh(ip)?;
+fn download_logs_over_ssh(ip: &str, password: Option<&str>, root: &Path, stats: &mut DownloadStats) -> Result<(), String> {
+    let session = connect_ssh(ip, password)?;
     let sftp = session.sftp().map_err(|e| format!("启动 SFTP 失败: {e}"))?;
     download_sftp_tree(&sftp, Path::new("/data/logger"), &root.join("logger"), stats)
 }
@@ -939,7 +944,7 @@ fn download_device_logs_blocking(request: LogDownloadRequest) -> Result<LogDownl
             "FTP".to_string()
         } else {
             stats = DownloadStats::default();
-            download_logs_over_ssh(&request.ip, &root, &mut stats)
+            download_logs_over_ssh(&request.ip, request.ssh_password.as_deref(), &root, &mut stats)
                 .map_err(|ssh_error| format!("FTP 获取失败: {}; SSH 备用获取也失败: {ssh_error}", ftp_result.unwrap_err()))?;
             "SSH/SFTP".to_string()
         };
@@ -973,6 +978,7 @@ pub fn cli_upgrade_device(
         mac,
         file_path,
         password,
+        ssh_password: None,
         package_type: Some("system".into()),
         force_upgrade: false,
         method: "protocol".into(),
@@ -990,6 +996,7 @@ pub fn cli_download_logs(
         ip,
         devsn,
         password,
+        ssh_password: None,
         destination,
         include_records: false,
     })?;

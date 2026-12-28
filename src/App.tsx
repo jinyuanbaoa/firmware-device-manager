@@ -243,6 +243,7 @@ function App() {
   const [isRefreshingAdapters, setIsRefreshingAdapters] = useState(false);
   const [selectedAdapterIp, setSelectedAdapterIp] = useState("");
   const [selectedDeviceKey, setSelectedDeviceKey] = useState("");
+  const [sshPassword, setSshPassword] = useState("");
   const [devicePassword, setDevicePassword] = useState("1");
   const [discoveryProtocol, setDiscoveryProtocol] = useState<DiscoveryProtocol>("broadcast");
   const [isDiscovering, setIsDiscovering] = useState(false);
@@ -983,7 +984,7 @@ function App() {
       try {
         if (action === "logs") {
           const result = await invoke<LogDownloadResult>("download_device_logs", { request: {
-            ip: device.ip, devsn: device.devsn, password, destination: logDestination, includeRecords,
+            ip: device.ip, devsn: device.devsn, password, sshPassword, destination: logDestination, includeRecords,
           }});
           setDeviceResults((current) => ({ ...current, [key]: tx(`${result.method}: downloaded ${result.filesDownloaded} file(s) · ${result.savedPath}`, `${result.method} 已下载 ${result.filesDownloaded} 个文件 · ${result.savedPath}`) }));
         } else {
@@ -1042,6 +1043,7 @@ function App() {
           devtype: device.devtype, mac: device.mac, file_path: selectedPackagePath, password,
           package_type: "system", force_upgrade: false,
           method: upgradeMethod,
+          ssh_password: sshPassword,
         }});
         setDeviceResults((current) => ({ ...current, [key]: "" }));
       } catch (error) {
@@ -1123,6 +1125,7 @@ function App() {
           package_type: "system",
           force_upgrade: false,
           method: upgradeMethod,
+          ssh_password: sshPassword,
         },
       });
       showToast(tx(`Upgrade command sent · ${formatFileSize(result.bytes_sent, language)}`, `升级命令已发送，共 ${formatFileSize(result.bytes_sent, language)}`));
@@ -1403,7 +1406,7 @@ function App() {
             </table>
             {visibleDevices.length === 0 && <div className="deviceTableEmpty">{devices.length ? tx("No devices match the current filters", "没有符合当前筛选条件的设备") : tx("Select an adapter, then search for LAN devices", "选择网卡后搜索局域网设备")}</div>}
           </div>
-          <div className="deviceConsoleFooter"><input className="input" type="password" value={devicePassword} placeholder={tx("Device password (optional)", "常用设备密码（可选）")} onChange={(e) => setDevicePassword(e.currentTarget.value)} /></div>
+          <div className="deviceConsoleFooter"><input className="input" type="password" value={sshPassword} placeholder={tx("SSH password (root)", "SSH 密码（root）")} aria-label="SSH password" onChange={(e) => setSshPassword(e.currentTarget.value)} /><input className="input" type="password" value={devicePassword} placeholder={tx("Device password (optional)", "常用设备密码（可选）")} onChange={(e) => setDevicePassword(e.currentTarget.value)} /></div>
         </section>
 
         {formattedResults.length > 0 && (
